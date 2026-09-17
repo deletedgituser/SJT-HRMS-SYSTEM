@@ -1,0 +1,7 @@
+export type AssessmentStatus = 'DRAFT' | 'ARCHIVED'
+export type StageType = 'VIDEO' | 'TIMED' | 'QUESTION' | 'RESPONSE' | 'INSTRUCTION'
+export interface Assessment { id: string; title: string; description: string; instructions: string; status: AssessmentStatus; createdAt: string; updatedAt: string }
+export interface IntervalReminder { secondsRemaining: number; cueName: string }
+export interface Stage { id: string; assessmentId: string; position: number; stageType: StageType; title: string; instructionText: string; mediaId: string | null; intervalMediaId: string | null; responseDurationSeconds: number | null; startCue: string; endCue: string; showCountdown: boolean; autoContinue: boolean; captionText: string; captionIntervalSeconds: number; intervalDurationSeconds: number | null; intervalStartCue: string; intervalEndCue: string; requiresOperatorStart: boolean; intervalReminders: IntervalReminder[] }
+export interface AssessmentRequest { title: string; description: string; instructions: string }
+export interface StageRequest { stageType: StageType; title: string; instructionText?: string; mediaId?: string; intervalMediaId?: string; responseDurationSeconds?: number; startCue?: string; endCue?: string; showCountdown?: boolean; autoContinue?: boolean; captionText?: string; captionIntervalSeconds?: number; intervalDurationSeconds?: number; intervalStartCue?: string; intervalEndCue?: string; requiresOperatorStart?: boolean; intervalReminders?: IntervalReminder[] }

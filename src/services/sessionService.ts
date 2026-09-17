@@ -1,0 +1,33 @@
+import { command } from './tauri'
+import type { DisplayInfo, SessionEvent, SessionSnapshot, SessionSummary, StartSessionRequest } from '../types/session'
+
+export const sessionService = {
+  list: () => command<SessionSummary[]>('list_sessions'),
+  delete: (sessionId: string) => command<void>('delete_session', { sessionId }),
+  events: (sessionId: string) => command<SessionEvent[]>('get_session_events', { sessionId }),
+  start: (request: StartSessionRequest) => command<SessionSnapshot>('start_session', { request }),
+  startPresentation: () => command<SessionSnapshot>('start_presentation'),
+  startCurrentStage: () => command<SessionSnapshot>('start_current_stage'),
+  snapshot: (sessionId?: string) => command<SessionSnapshot>('get_session_snapshot', sessionId ? { sessionId } : undefined),
+  candidateReady: (sessionId: string) => command<SessionSnapshot>('candidate_display_ready', { sessionId }),
+  next: () => command<SessionSnapshot>('next_stage'),
+  previous: () => command<SessionSnapshot>('previous_stage'),
+  goTo: (stageIndex: number) => command<SessionSnapshot>('go_to_stage', { stageIndex }),
+  replay: () => command<SessionSnapshot>('replay_stage'),
+  pause: () => command<SessionSnapshot>('pause'),
+  resume: () => command<SessionSnapshot>('resume'),
+  restart: () => command<SessionSnapshot>('restart_session'),
+  startResponse: () => command<SessionSnapshot>('start_response'),
+  endResponse: () => command<SessionSnapshot>('end_response'),
+  reportPosition: (positionSeconds: number, durationSeconds: number | null) => command<SessionSnapshot>('report_media_position', { positionSeconds, durationSeconds }),
+  ended: () => command<SessionSnapshot>('report_media_ended'),
+  complete: () => command<SessionSnapshot>('complete_session'),
+  end: () => command<SessionSnapshot>('end_session'),
+  displays: () => command<DisplayInfo[]>('list_displays'),
+  openCandidate: (sessionId: string, displayId?: string) => command<void>('open_candidate_window', { sessionId, displayId }),
+  discardPrepared: (sessionId: string) => command<void>('discard_prepared_session', { sessionId }),
+  focusCandidate: (sessionId: string) => command<void>('focus_candidate_window', { sessionId }),
+  minimizeCandidate: (sessionId: string) => command<void>('minimize_candidate_window', { sessionId }),
+  toggleCandidateMaximize: (sessionId: string) => command<void>('toggle_candidate_maximize', { sessionId }),
+  closeCandidate: (sessionId: string) => command<void>('close_candidate_window', { sessionId }),
+}
