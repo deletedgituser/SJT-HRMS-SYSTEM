@@ -22,7 +22,7 @@ struct EngineState {
 }
 
 enum PendingVideoTransition {
-    StartInterval { duration_seconds: i64, interval_start_cue: String, interval_end_cue: String, interval_reminders: Vec<IntervalReminder>, interval_media: bool },
+    StartInterval { duration_seconds: i64, interval_start_cue: String, interval_end_cue: String, interval_media: bool },
     ContinueAfterVideo { stage_index: i64 },
     ContinueAfterInterval { stage_index: i64, auto_continue: bool },
 }
@@ -50,13 +50,20 @@ fn empty_snapshot() -> SessionSnapshot {
     }
 }
 
+fn normalize_cue(cue: String) -> String {
+    match cue.as_str() {
+        "DEFAULT_BUZZ" | "INTERVAL_COMPLETE" => "PING".to_string(),
+        _ => cue,
+    }
+}
+
 impl SessionEngine {
     pub fn new(app: AppHandle, connection: Arc<Mutex<rusqlite::Connection>>, cue_player: Arc<CueAudioPlayer>) -> Self {
         Self {
             inner: Arc::new(Mutex::new(EngineState {
                 snapshot: empty_snapshot(), deadline: None, paused_remaining: None,
                 generation: 0, fired_reminders: HashSet::new(), reminders: Vec::new(),
-                end_cue: "INTERVAL_COMPLETE".into(),
+            end_cue: "PING".into(),
                 pending_transition: None,
             })), app, connection, cue_player,
         }
@@ -144,7 +151,7 @@ impl SessionEngine {
 
     pub fn set_interval_context(&self, reminders: Vec<IntervalReminder>, end_cue: String) {
         let mut state = self.inner.lock().unwrap();
-        state.reminders = reminders;
+        state.reminders = if state.snapshot.stage_type.as_deref() == Some("TIMED") { reminders } else { Vec::new() };
         state.end_cue = end_cue;
         state.fired_reminders.clear();
     }
@@ -222,7 +229,7 @@ impl SessionEngine {
                 engine.complete_video_transition(transition.expect("transition was checked"));
                 break;
             }
-            let due = state.reminders.iter().find(|reminder| remaining <= reminder.seconds_remaining as f64 && !state.fired_reminders.contains(&reminder.seconds_remaining)).cloned();
+            let due = if state.snapshot.stage_type.as_deref() == Some("TIMED") { state.reminders.iter().find(|reminder| remaining <= reminder.seconds_remaining as f64 && !state.fired_reminders.contains(&reminder.seconds_remaining)).cloned() } else { None };
             if let Some(reminder) = &due { state.fired_reminders.insert(reminder.seconds_remaining); }
             let expired = remaining <= 0.0;
             if expired { state.deadline = None; }
@@ -251,12 +258,15 @@ impl SessionEngine {
         let should_continue: bool = connection.query_row("SELECT COALESCE(auto_continue,1) FROM assessment_stages WHERE id=?1", params![stage_id.clone()], |row| row.get::<_, i64>(0)).map(|value| value != 0).unwrap_or(true);
         let next = connection.query_row("SELECT id,stage_type,response_duration_seconds,interval_duration_seconds,interval_start_cue,interval_end_cue,requires_operator_start FROM assessment_stages WHERE assessment_id=?1 AND position=?2", params![assessment, index + 1], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, Option<i64>>(2)?, row.get::<_, Option<i64>>(3)?, row.get::<_, String>(4)?, row.get::<_, String>(5)?, row.get::<_, i64>(6)? != 0))).ok();
         let mut next_reminders = Vec::new();
-        if let Some((ref next_id, _, _, _, _, _, _)) = next {
+        if let Some((ref next_id, ref next_type, _, _, _, _, _)) = next {
+            if next_type != "TIMED" { next_reminders = Vec::new(); }
+            else {
             next_reminders = if let Ok(mut statement) = connection.prepare("SELECT seconds_remaining,cue_name FROM stage_interval_reminders WHERE stage_id=?1 ORDER BY seconds_remaining DESC") {
                 if let Ok(mapped) = statement.query_map(params![next_id], |row| Ok(IntervalReminder { seconds_remaining: row.get(0)?, cue_name: row.get(1)? })) {
                     mapped.collect::<rusqlite::Result<Vec<IntervalReminder>>>().unwrap_or_default()
                 } else { Vec::new() }
             } else { Vec::new() };
+            }
         }
         drop(connection);
         let mut state = self.inner.lock().unwrap();
@@ -285,7 +295,7 @@ impl SessionEngine {
                 state.snapshot.active_cue = None;
                 drop(state);
                 if let Ok(connection) = self.connection.lock() { let _ = session_events::append(&connection, &session, "STAGE_STARTED", Some(&next_id), serde_json::json!({ "index": index + 1, "automatic": true })); }
-                if next_type == "RESPONSE" || (next_type == "TIMED" && !requires_operator_start) { self.set_interval_context(next_reminders, interval_end); self.start_interval(response_duration.unwrap_or(1), if next_type == "TIMED" { session_playback::TIMED_INTERVAL } else { session_playback::RESPONSE_INTERVAL }); self.emit_cue(&interval_start, "STAGE_STARTED"); } else if next_type == "TIMED" { self.set_interval_context(next_reminders, interval_end); self.emit(); } else { self.emit(); }
+                if next_type == "RESPONSE" || (next_type == "TIMED" && !requires_operator_start) { self.set_interval_context(if next_type == "TIMED" { next_reminders } else { Vec::new() }, interval_end); self.start_interval(response_duration.unwrap_or(1), if next_type == "TIMED" { session_playback::TIMED_INTERVAL } else { session_playback::RESPONSE_INTERVAL }); self.emit_cue(&interval_start, "STAGE_STARTED"); } else if next_type == "TIMED" { self.set_interval_context(next_reminders, interval_end); self.emit(); } else { self.set_interval_context(Vec::new(), interval_end); self.emit(); }
                 return;
             }
         }
@@ -328,14 +338,14 @@ impl SessionEngine {
 
     fn complete_video_transition(&self, transition: PendingVideoTransition) {
         match transition {
-            PendingVideoTransition::StartInterval { duration_seconds, interval_start_cue, interval_end_cue, interval_reminders, interval_media } => {
+            PendingVideoTransition::StartInterval { duration_seconds, interval_start_cue, interval_end_cue, interval_media } => {
                 let (session, stage_id) = { let state = self.inner.lock().unwrap(); (state.snapshot.session_id.clone(), state.snapshot.current_stage_id.clone()) };
                 if let (Some(session), Some(stage_id)) = (session, stage_id) {
                     if let Ok(connection) = self.connection.lock() {
                         let _ = session_events::append(&connection, &session, "INTERVAL_STARTED", Some(&stage_id), serde_json::json!({ "duration": duration_seconds }));
                     }
                 }
-                self.set_interval_context(interval_reminders, interval_end_cue);
+                self.set_interval_context(Vec::new(), interval_end_cue);
                 self.start_interval(duration_seconds, session_playback::VIDEO_INTERVAL);
                 if interval_media {
                     let mut state = self.inner.lock().unwrap();
@@ -433,21 +443,17 @@ impl SessionEngine {
         let (assessment, index) = { let state = self.inner.lock().unwrap(); (state.snapshot.assessment_id.clone(), state.snapshot.current_stage_index) };
         let Some(assessment) = assessment else { return Ok(snapshot); };
         let connection = self.connection.lock().unwrap();
-        let stage = connection.query_row("SELECT stage_type,interval_duration_seconds,interval_start_cue,interval_media_id FROM assessment_stages WHERE assessment_id=?1 AND position=?2", params![assessment, index], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<i64>>(1)?, row.get::<_, String>(2)?, row.get::<_, Option<String>>(3)?))).ok();
+        let stage = connection.query_row("SELECT stage_type,interval_duration_seconds,interval_start_cue,interval_media_id FROM assessment_stages WHERE assessment_id=?1 AND position=?2", params![assessment, index], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<i64>>(1)?, normalize_cue(row.get::<_, String>(2)?), row.get::<_, Option<String>>(3)?))).ok();
         drop(connection);
         let Some((stage_type, duration, start_cue, interval_media_id)) = stage else { return Ok(snapshot); };
         if stage_type != "VIDEO" { return Ok(snapshot); }
         if let Some(duration_seconds) = duration {
-            let (end_cue, reminders) = {
+            let end_cue = {
                 let connection = self.connection.lock().unwrap();
-                let end_cue = connection.query_row("SELECT interval_end_cue FROM assessment_stages WHERE assessment_id=?1 AND position=?2", params![assessment, index], |row| row.get::<_, String>(0)).unwrap_or_else(|_| "INTERVAL_COMPLETE".into());
-                let reminders = connection.prepare("SELECT seconds_remaining,cue_name FROM stage_interval_reminders WHERE stage_id=(SELECT id FROM assessment_stages WHERE assessment_id=?1 AND position=?2) ORDER BY seconds_remaining DESC")
-                    .ok()
-                    .and_then(|mut statement| statement.query_map(params![assessment, index], |row| Ok(IntervalReminder { seconds_remaining: row.get(0)?, cue_name: row.get(1)? })).ok().and_then(|rows| rows.collect::<rusqlite::Result<Vec<_>>>().ok()))
-                    .unwrap_or_default();
-                (end_cue, reminders)
+                let end_cue = connection.query_row("SELECT interval_end_cue FROM assessment_stages WHERE assessment_id=?1 AND position=?2", params![assessment, index], |row| row.get::<_, String>(0)).map(normalize_cue).unwrap_or_else(|_| "PING".into());
+                end_cue
             };
-            self.start_transition_pause(session_playback::VIDEO_END_PAUSE, PendingVideoTransition::StartInterval { duration_seconds, interval_start_cue: start_cue, interval_end_cue: end_cue, interval_reminders: reminders, interval_media: interval_media_id.is_some() });
+            self.start_transition_pause(session_playback::VIDEO_END_PAUSE, PendingVideoTransition::StartInterval { duration_seconds, interval_start_cue: start_cue, interval_end_cue: end_cue, interval_media: interval_media_id.is_some() });
         } else {
             self.start_transition_pause(session_playback::VIDEO_END_PAUSE, PendingVideoTransition::ContinueAfterVideo { stage_index: index + 1 });
         }

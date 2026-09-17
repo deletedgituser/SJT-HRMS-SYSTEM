@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { Stage } from '../../types/assessment'
 
-defineProps<{ stage: Stage; dragging?: boolean; disabled?: boolean; expanded?: boolean; mediaUrl?: string; mediaFilename?: string }>()
+defineProps<{ stage: Stage; dragging?: boolean; disabled?: boolean; expanded?: boolean; editing?: boolean; mediaUrl?: string; mediaFilename?: string }>()
 defineEmits<{ edit: []; remove: []; pointerDragStart: [event: PointerEvent]; keyboardDrag: [event: KeyboardEvent] }>()
 </script>
 
 <template>
-  <v-list-item class="stage-row" :class="{ 'stage-row--expanded': expanded }" :aria-grabbed="dragging">
+  <v-list-item class="stage-row" :class="{ 'stage-row--expanded': expanded, 'stage-row--editing': editing }" :data-stage-id="stage.id" :aria-label="editing ? `Editing stage ${stage.position + 1}` : `Stage ${stage.position + 1}: ${stage.title}`" tabindex="-1" :aria-grabbed="dragging">
     <template #prepend>
       <button class="stage-drag-handle" type="button" :aria-label="`Drag to reorder stage ${stage.position + 1}`" aria-roledescription="draggable stage" :disabled="disabled" @pointerdown="$emit('pointerDragStart', $event)" @keydown="$emit('keyboardDrag', $event)">
         <v-icon icon="mdi-drag-vertical" />

@@ -1,8 +1,11 @@
 use std::{io::Cursor, path::Path, sync::{mpsc::{self, Sender}, Arc, Mutex}};
 
-use rodio::{Decoder, OutputStream, Sink};
+use cpal::traits::{DeviceTrait, HostTrait};
+use rodio::{Decoder, OutputStream, OutputStreamHandle, Sink};
 use rusqlite::params;
 use uuid::Uuid;
+
+use super::builtin_cues;
 
 enum CueCommand {
     Play { cue: String, sequence: u64 },
@@ -18,15 +21,38 @@ impl CueAudioPlayer {
     pub fn new(connection: Arc<Mutex<rusqlite::Connection>>, media_root: std::path::PathBuf) -> Arc<Self> {
         let (sender, receiver) = mpsc::channel::<CueCommand>();
         std::thread::spawn(move || {
-            let output = OutputStream::try_default();
-            let Ok((_stream, handle)) = output else {
-                if cfg!(debug_assertions) { eprintln!("[cue-debug] native playback unavailable category=CUE_AUDIO_UNAVAILABLE"); }
-                return;
-            };
+            let mut output: Option<(OutputStream, OutputStreamHandle)> = None;
+            let mut output_name: Option<String> = None;
             let mut active_sink: Option<Sink> = None;
             while let Ok(CueCommand::Play { cue, sequence }) = receiver.recv() {
                 if let Some(sink) = active_sink.take() { sink.stop(); }
-                let Ok(sink) = Sink::try_new(&handle) else {
+
+                let current_device = cpal::default_host().default_output_device().and_then(|device| {
+                    let name = device.name().ok()?;
+                    Some((device, name))
+                });
+                let device_changed = current_device.as_ref().map(|(_, name)| output_name.as_deref() != Some(name.as_str())).unwrap_or(output_name.is_some());
+                if device_changed || output.is_none() {
+                    output = None;
+                    output_name = None;
+                    if let Some((device, name)) = current_device {
+                        match OutputStream::try_from_device(&device) {
+                            Ok((new_stream, new_handle)) => {
+                                output = Some((new_stream, new_handle));
+                                output_name = Some(name.clone());
+                                debug_output_change(&name, device_changed);
+                            }
+                            Err(_) => debug_failure(&cue, sequence, "CUE_AUDIO_UNAVAILABLE"),
+                        }
+                    } else {
+                        debug_failure(&cue, sequence, "CUE_AUDIO_UNAVAILABLE");
+                    }
+                }
+                let Some((_, handle)) = output.as_ref() else {
+                    debug_failure(&cue, sequence, "CUE_AUDIO_UNAVAILABLE");
+                    continue;
+                };
+                let Ok(sink) = Sink::try_new(handle) else {
                     debug_failure(&cue, sequence, "CUE_AUDIO_UNAVAILABLE");
                     continue;
                 };
@@ -69,7 +95,7 @@ fn append_cue(
     }
 
     let builtin_name = cue.strip_prefix("BUILTIN:").unwrap_or(cue);
-    let bytes = builtin_wav(builtin_name).ok_or("CUE_AUDIO_NOT_FOUND")?;
+    let bytes = builtin_cues::get(builtin_name).ok_or("CUE_AUDIO_NOT_FOUND")?.bytes;
     let decoder = Decoder::new(Cursor::new(bytes)).map_err(|_| "CUE_AUDIO_DECODE_FAILED")?;
     sink.append(decoder);
     Ok(())
@@ -81,35 +107,8 @@ fn debug_failure(cue: &str, sequence: u64, category: &str) {
     }
 }
 
-fn builtin_wav(cue: &str) -> Option<Vec<u8>> {
-    let frequency = match cue {
-        "PING" | "REMINDER_TWO_MINUTES" => 520.0,
-        "DEFAULT_BUZZ" | "REMINDER_THREE_MINUTES" => 660.0,
-        "INTERVAL_COMPLETE" | "REMINDER_FOUR_MINUTES" => 880.0,
-        "REMINDER_FIVE_MINUTES" => 740.0,
-        _ => return None,
-    };
-    let sample_rate = 44_100u32;
-    let samples = (sample_rate as f32 * 0.24) as usize;
-    let mut data = Vec::with_capacity(samples * 2);
-    for index in 0..samples {
-        let envelope = 1.0 - (index as f32 / samples as f32);
-        let value = (2.0 * std::f32::consts::PI * frequency * index as f32 / sample_rate as f32).sin() * envelope * 0.35;
-        data.extend_from_slice(&((value * i16::MAX as f32) as i16).to_le_bytes());
+fn debug_output_change(device_name: &str, changed: bool) {
+    if cfg!(debug_assertions) {
+        eprintln!("[cue-debug] output device={} device_changed={}", device_name, changed);
     }
-    let mut wav = Vec::with_capacity(44 + data.len());
-    wav.extend_from_slice(b"RIFF");
-    wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
-    wav.extend_from_slice(b"WAVEfmt ");
-    wav.extend_from_slice(&16u32.to_le_bytes());
-    wav.extend_from_slice(&1u16.to_le_bytes());
-    wav.extend_from_slice(&1u16.to_le_bytes());
-    wav.extend_from_slice(&sample_rate.to_le_bytes());
-    wav.extend_from_slice(&(sample_rate * 2).to_le_bytes());
-    wav.extend_from_slice(&2u16.to_le_bytes());
-    wav.extend_from_slice(&16u16.to_le_bytes());
-    wav.extend_from_slice(b"data");
-    wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
-    wav.extend_from_slice(&data);
-    Some(wav)
 }

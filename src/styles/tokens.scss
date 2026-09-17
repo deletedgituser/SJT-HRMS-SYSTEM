@@ -14,4 +14,9 @@
   --sjt-border: #e2e8f0;
   --sjt-primary: #315fce;
   --sjt-focus: #2563eb;
+  --sjt-presentation-font: "Inter", "Segoe UI", system-ui, sans-serif;
+  --sjt-presentation-title-size: clamp(2.25rem, 5vw, 5rem);
+  --sjt-presentation-description-size: clamp(1.35rem, 2.8vw, 2.75rem);
+  --sjt-presentation-prompt-size: clamp(1rem, 1.8vw, 1.5rem);
+  --sjt-timed-ring-size: clamp(280px, 32vw, 420px);
 }

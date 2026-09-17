@@ -1,5 +1,5 @@
 import { command } from './tauri'
-import type { AppSettings, CueAudio } from '../types/settings'
+import type { AppSettings, AudioOutputStatus, BuiltInCue, CueAudio } from '../types/settings'
 
 export const settingsService = {
   get: () => command<AppSettings>('get_settings'),
@@ -9,4 +9,7 @@ export const settingsService = {
   removeCue: (cueId: string) => command<void>('remove_cue_audio', { cueId }),
   cueUrl: (cueId: string) => command<string>('get_cue_audio_url', { cueId }),
   cueBytes: (cueId: string) => command<{ mimeType: string; bytes: number[] }>('get_cue_audio_bytes', { cueId }),
+  audioOutputStatus: () => command<AudioOutputStatus>('get_audio_output_status'),
+  testCueAudio: () => command<void>('test_cue_audio'),
+  builtInCues: () => command<BuiltInCue[]>('list_builtin_cues'),
 }

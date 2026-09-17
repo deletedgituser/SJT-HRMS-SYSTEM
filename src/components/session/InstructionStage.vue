@@ -6,7 +6,7 @@ defineProps<{ stage: Stage }>()
 
 <template>
   <div class="stage-text-presentation instruction-stage">
-    <div class="text-h4">{{ stage.title }}</div>
-    <p v-if="stage.instructionText" class="text-h6 mt-5">{{ stage.instructionText }}</p>
+    <div class="stage-presentation__title">{{ stage.title }}</div>
+    <p v-if="stage.instructionText" class="stage-presentation__description">{{ stage.instructionText }}</p>
   </div>
 </template>

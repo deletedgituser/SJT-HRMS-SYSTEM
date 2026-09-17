@@ -2,13 +2,15 @@
 import { computed, reactive, ref, watch } from 'vue'
 import type { StageRequest, StageType } from '../../types/assessment'
 import type { MediaRecord } from '../../types/media'
-import type { CueAudio } from '../../types/settings'
+import type { BuiltInCue, CueAudio } from '../../types/settings'
 import StageTypeSelector from './StageTypeSelector.vue'
 import MediaPicker from './MediaPicker.vue'
 import { validateStageRequest } from '../../validation/stageValidation'
+import { useSettingsStore } from '../../stores/settings'
 
-const props = defineProps<{ modelValue: StageRequest; media: MediaRecord[]; cues?: CueAudio[]; loading?: boolean }>()
-const emit = defineEmits<{ save: [value: StageRequest]; cancel: []; importIntervalMedia: [] }>()
+const props = defineProps<{ modelValue: StageRequest; media: MediaRecord[]; cues?: CueAudio[]; builtInCues?: BuiltInCue[]; loading?: boolean }>()
+const emit = defineEmits<{ save: [value: StageRequest]; cancel: []; importIntervalMedia: [value: StageRequest] }>()
+const settingsStore = useSettingsStore()
 let form = reactive<StageRequest>({ ...props.modelValue })
 const formError = ref('')
 watch(() => props.modelValue, (value) => Object.assign(form, value), { deep: true })
@@ -17,16 +19,23 @@ const intervalSeconds = computed({ get: () => (form.intervalDurationSeconds || 0
 const timedMinutes = computed({ get: () => Math.floor((form.responseDurationSeconds || 0) / 60), set: (value: number) => { form.responseDurationSeconds = Math.max(0, value || 0) * 60 + (form.responseDurationSeconds || 0) % 60 } })
 const timedSeconds = computed({ get: () => (form.responseDurationSeconds || 0) % 60, set: (value: number) => { form.responseDurationSeconds = Math.max(0, timedMinutes.value) * 60 + Math.min(59, Math.max(0, value || 0)) } })
 const intervalEnabled = computed({ get: () => Boolean(form.intervalDurationSeconds), set: (enabled: boolean) => { form.intervalDurationSeconds = enabled ? Math.max(60, form.intervalDurationSeconds || 60) : undefined } })
+const reminderDurationSeconds = computed(() => {
+  if (form.stageType === 'TIMED') return form.responseDurationSeconds || undefined
+  return undefined
+})
 const reminderOptions = [{ secondsRemaining: 300, cueName: 'REMINDER_FIVE_MINUTES', label: '5 minutes remaining' }, { secondsRemaining: 240, cueName: 'REMINDER_FOUR_MINUTES', label: '4 minutes remaining' }, { secondsRemaining: 180, cueName: 'REMINDER_THREE_MINUTES', label: '3 minutes remaining' }, { secondsRemaining: 120, cueName: 'REMINDER_TWO_MINUTES', label: '2 minutes remaining' }]
-const cueItems = computed(() => [{ title: 'Ping', value: 'PING' }, { title: 'Default buzz', value: 'DEFAULT_BUZZ' }, { title: 'Interval complete', value: 'INTERVAL_COMPLETE' }, ...(props.cues || []).map((cue) => ({ title: cue.displayName, value: `CUSTOM:${cue.id}` }))])
+const cueItems = computed(() => [...(props.builtInCues || settingsStore.builtInCues).map((cue) => ({ title: cue.label, value: cue.value })), ...(props.cues || settingsStore.cues).map((cue) => ({ title: cue.displayName, value: `CUSTOM:${cue.id}` }))])
 function hasReminder(seconds: number) { return form.intervalReminders?.some((reminder) => reminder.secondsRemaining === seconds) ?? false }
 function reminderCue(seconds: number, fallback: string) { return form.intervalReminders?.find((reminder) => reminder.secondsRemaining === seconds)?.cueName || fallback }
 function toggleReminder(seconds: number, cueName: string, enabled: boolean) { const reminders = [...(form.intervalReminders || [])].filter((reminder) => reminder.secondsRemaining !== seconds); if (enabled) reminders.push({ secondsRemaining: seconds, cueName }); form.intervalReminders = reminders }
 function setReminderCue(seconds: number, cueName: string) { const reminders = [...(form.intervalReminders || [])]; const reminder = reminders.find((item) => item.secondsRemaining === seconds); if (reminder) reminder.cueName = cueName; form.intervalReminders = reminders }
+function reminderIsAvailable(seconds: number) { const duration = reminderDurationSeconds.value; return duration != null && seconds < duration }
+function draftForImport(): StageRequest { return JSON.parse(JSON.stringify(form)) as StageRequest }
 function save() {
   formError.value = ''
   const title = form.title.trim()
-  const validationError = validateStageRequest(form)
+  const validReminders = (form.intervalReminders || []).filter((reminder) => reminderIsAvailable(reminder.secondsRemaining))
+  const validationError = validateStageRequest({ ...form, intervalReminders: validReminders })
   if (validationError) { formError.value = validationError; return }
   const normalized: StageRequest = {
     stageType: form.stageType,
@@ -44,7 +53,7 @@ function save() {
     intervalDurationSeconds: form.stageType === 'VIDEO' ? form.intervalDurationSeconds : undefined,
     intervalStartCue: form.stageType === 'VIDEO' ? form.intervalStartCue : undefined,
     intervalEndCue: form.stageType === 'VIDEO' ? form.intervalEndCue : undefined,
-    intervalReminders: ['VIDEO', 'TIMED'].includes(form.stageType) ? form.intervalReminders : [],
+    intervalReminders: form.stageType === 'TIMED' ? validReminders : [],
     requiresOperatorStart: form.requiresOperatorStart,
   }
   emit('save', normalized)
@@ -69,11 +78,11 @@ function save() {
       <v-select v-model="form.intervalStartCue" label="Interval start cue" :items="cueItems" item-title="title" item-value="value" />
       <v-select v-model="form.intervalEndCue" label="Interval end cue" :items="cueItems" item-title="title" item-value="value" />
       <v-select v-model="form.intervalMediaId" label="Interval waiting video (optional)" :items="[{ title: 'No waiting video', value: undefined }, ...media.filter((item) => item.mediaType === 'VIDEO').map((item) => ({ title: item.originalFilename, value: item.id }))]" clearable />
-      <v-btn variant="outlined" size="small" class="mb-2" @click="emit('importIntervalMedia')"><v-icon start icon="mdi-upload" />Import waiting video</v-btn>
+      <v-btn variant="outlined" size="small" class="mb-2" @click="emit('importIntervalMedia', draftForImport())"><v-icon start icon="mdi-upload" />Import waiting video</v-btn>
     </template>
-    <template v-if="(form.stageType === 'VIDEO' && intervalEnabled) || form.stageType === 'TIMED'">
+    <template v-if="form.stageType === 'TIMED'">
       <div class="text-subtitle-2 mt-2">Spoken reminders</div>
-      <div v-for="option in reminderOptions" :key="option.secondsRemaining" class="d-flex align-center ga-2"><v-checkbox :model-value="hasReminder(option.secondsRemaining)" :disabled="(form.stageType === 'TIMED' ? (form.responseDurationSeconds || 0) : (form.intervalDurationSeconds || 0)) <= option.secondsRemaining" :label="option.label" hide-details @update:model-value="toggleReminder(option.secondsRemaining, reminderCue(option.secondsRemaining, option.cueName), Boolean($event))" /><v-select v-if="hasReminder(option.secondsRemaining)" :model-value="reminderCue(option.secondsRemaining, option.cueName)" :items="cueItems" item-title="title" item-value="value" density="compact" hide-details @update:model-value="setReminderCue(option.secondsRemaining, $event)" /></div>
+      <div v-for="option in reminderOptions" :key="option.secondsRemaining" class="d-flex align-center ga-2"><v-checkbox :model-value="hasReminder(option.secondsRemaining)" :disabled="!reminderIsAvailable(option.secondsRemaining)" :label="option.label" hide-details @update:model-value="toggleReminder(option.secondsRemaining, reminderCue(option.secondsRemaining, option.cueName), Boolean($event))" /><v-select v-if="hasReminder(option.secondsRemaining)" :model-value="reminderCue(option.secondsRemaining, option.cueName)" :items="cueItems" item-title="title" item-value="value" density="compact" hide-details @update:model-value="setReminderCue(option.secondsRemaining, $event)" /></div>
     </template>
     <v-textarea v-if="form.stageType === 'QUESTION'" v-model="form.instructionText" label="Question text (optional)" rows="4" hint="The stage title is used when this is empty." persistent-hint />
     <v-textarea v-if="form.stageType === 'INSTRUCTION'" v-model="form.instructionText" label="Instruction text (optional)" rows="4" />

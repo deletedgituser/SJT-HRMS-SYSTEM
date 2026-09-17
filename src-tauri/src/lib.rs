@@ -29,7 +29,7 @@ pub fn run() {
             fs::create_dir_all(&media_root).map_err(|_| AppError::new(ErrorCode::InitializationError))?;
             let connection = std::sync::Arc::new(std::sync::Mutex::new(connection));
             let cue_player = audio::CueAudioPlayer::new(connection.clone(), media_root.clone());
-            app.manage(AppState { connection: connection.clone(), authenticated_user_id: std::sync::Mutex::new(None), password_min_length: 12, media_root, session_engine: session_engine::SessionEngine::new(app.handle().clone(), connection, cue_player) });
+            app.manage(AppState { connection: connection.clone(), authenticated_user_id: std::sync::Mutex::new(None), password_min_length: 12, media_root, cue_player: cue_player.clone(), session_engine: session_engine::SessionEngine::new(app.handle().clone(), connection, cue_player) });
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -140,8 +140,11 @@ pub fn run() {
             ,commands::sessions::minimize_candidate_window
             ,commands::sessions::toggle_candidate_maximize
             ,commands::sessions::close_candidate_window
-            ,commands::settings::get_settings,
-            commands::settings::update_settings
+             ,commands::settings::get_settings,
+            commands::settings::update_settings,
+            commands::settings::get_audio_output_status,
+            commands::settings::test_cue_audio
+            ,commands::settings::list_builtin_cues
         ])
         .run(tauri::generate_context!())
         .expect("error while running SJT Platform");
