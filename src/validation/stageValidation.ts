@@ -7,7 +7,7 @@ export function validateStageRequest(request: StageRequest): string | null {
     if (value && value.replace(/\r\n?/g, '\n').length > 4000 || value?.split('').some((char) => /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(char))) return 'Stage text contains unsupported characters or is too long.'
   }
   if (request.responseDurationSeconds !== undefined && (!Number.isFinite(request.responseDurationSeconds) || request.responseDurationSeconds <= 0)) return 'Enter a positive duration.'
-  if (request.captionIntervalSeconds !== undefined && (!Number.isFinite(request.captionIntervalSeconds) || request.captionIntervalSeconds < 0.5 || request.captionIntervalSeconds > 60)) return 'Seconds per sentence must be between 0.5 and 60.'
+  if (request.instructionDurationSeconds !== undefined && (!Number.isInteger(request.instructionDurationSeconds) || request.instructionDurationSeconds <= 0)) return 'Enter a positive instruction duration.'
   if (request.intervalDurationSeconds !== undefined && (!Number.isFinite(request.intervalDurationSeconds) || request.intervalDurationSeconds <= 0)) return 'Enter a positive interval duration.'
   const reminders = request.stageType === 'TIMED' ? request.intervalReminders || [] : []
   const reminderDuration = request.stageType === 'TIMED' ? request.responseDurationSeconds : undefined

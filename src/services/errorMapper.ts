@@ -3,6 +3,7 @@ import type { AppErrorCode } from '../types/api'
 const messages: Partial<Record<AppErrorCode | 'MEDIA_NOT_FOUND' | 'DISPLAY_UNAVAILABLE' | 'CANDIDATE_WINDOW_CLOSED' | 'SESSION_INTERRUPTED', string>> = {
   DATABASE_ERROR: 'Unable to access local application data.',
   VALIDATION_FAILED: 'Please review the entered information.',
+  ACTIVE_SESSION_EXISTS: 'Another session is still active. End or discard it before starting a new session.',
   AUTHENTICATION_FAILED: 'Unable to complete sign in.',
   UNAUTHENTICATED: 'Your session has ended. Sign in again.',
   MEDIA_NOT_FOUND: 'Unable to load the selected media.',

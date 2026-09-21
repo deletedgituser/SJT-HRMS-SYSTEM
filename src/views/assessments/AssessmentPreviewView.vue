@@ -10,7 +10,7 @@ import StageTimeline from '../../components/session/StageTimeline.vue'
 const route = useRoute(); const router = useRouter(); const assessmentStore = useAssessmentStore(); const preview = usePreviewPlayback(); const mediaUrls = reactive<Record<string, string>>({}); const loading = ref(true); const error = ref(''); const stage = computed(() => preview.current)
 onMounted(async () => { const id = String(route.params.id); try { await assessmentStore.open(id); if (!assessmentStore.selected) { error.value = 'The requested assessment was not found.'; return } preview.open(assessmentStore.selected, assessmentStore.stages); for (const media of await mediaService.list(id)) mediaUrls[media.id] = await mediaService.assetUrl(media.id) } catch { error.value = 'Unable to load assessment preview.' } finally { loading.value = false } })
 onUnmounted(() => preview.clear())
-const mediaUrl = computed(() => stage.value?.mediaId ? mediaUrls[stage.value.mediaId] : undefined)
+const mediaUrl = computed(() => { const id = stage.value?.stageType === 'INSTRUCTION' ? stage.value.instructionMediaId : stage.value?.mediaId; return id ? mediaUrls[id] : undefined })
 const nextMediaUrl = computed(() => { const next = preview.stages[preview.index + 1]; return next?.mediaId ? mediaUrls[next.mediaId] : undefined })
 const intervalMediaUrl = computed(() => stage.value?.intervalMediaId ? mediaUrls[stage.value.intervalMediaId] : undefined)
 </script>

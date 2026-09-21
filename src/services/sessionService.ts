@@ -4,6 +4,7 @@ import type { DisplayInfo, SessionEvent, SessionSnapshot, SessionSummary, StartS
 export const sessionService = {
   list: () => command<SessionSummary[]>('list_sessions'),
   delete: (sessionId: string) => command<void>('delete_session', { sessionId }),
+  deleteAllHistory: () => command<number>('delete_all_session_history'),
   events: (sessionId: string) => command<SessionEvent[]>('get_session_events', { sessionId }),
   start: (request: StartSessionRequest) => command<SessionSnapshot>('start_session', { request }),
   startPresentation: () => command<SessionSnapshot>('start_presentation'),
@@ -19,7 +20,7 @@ export const sessionService = {
   restart: () => command<SessionSnapshot>('restart_session'),
   startResponse: () => command<SessionSnapshot>('start_response'),
   endResponse: () => command<SessionSnapshot>('end_response'),
-  reportPosition: (positionSeconds: number, durationSeconds: number | null) => command<SessionSnapshot>('report_media_position', { positionSeconds, durationSeconds }),
+  reportPosition: (stageId: string, positionSeconds: number, durationSeconds: number | null) => command<SessionSnapshot>('report_media_position', { stageId, positionSeconds, durationSeconds }),
   ended: () => command<SessionSnapshot>('report_media_ended'),
   complete: () => command<SessionSnapshot>('complete_session'),
   end: () => command<SessionSnapshot>('end_session'),

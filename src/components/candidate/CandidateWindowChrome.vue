@@ -26,7 +26,7 @@ onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer) })
 <template>
   <div class="candidate-window-chrome" @mouseenter="show" @mouseleave="scheduleHide" @mousemove="show">
     <div class="candidate-window-chrome__bar" :class="{ 'candidate-window-chrome__bar--visible': visible }">
-      <button class="candidate-window-chrome__drag" type="button" aria-label="Move candidate display" @mousedown="drag">SJT Candidate Display</button>
+      <button class="candidate-window-chrome__drag" type="button" aria-label="Move candidate display" @mousedown="drag">CAS Candidate Display</button>
       <div class="candidate-window-chrome__actions">
         <button type="button" aria-label="Minimize candidate display" @click.stop="minimize"><v-icon icon="mdi-minus" /></button>
         <button type="button" aria-label="Maximize candidate display" @click.stop="toggleMaximize"><v-icon icon="mdi-window-maximize" /></button>

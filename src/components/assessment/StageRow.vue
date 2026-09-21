@@ -2,7 +2,7 @@
 import type { Stage } from '../../types/assessment'
 
 defineProps<{ stage: Stage; dragging?: boolean; disabled?: boolean; expanded?: boolean; editing?: boolean; mediaUrl?: string; mediaFilename?: string }>()
-defineEmits<{ edit: []; remove: []; pointerDragStart: [event: PointerEvent]; keyboardDrag: [event: KeyboardEvent] }>()
+defineEmits<{ edit: []; cancelEdit: []; remove: []; pointerDragStart: [event: PointerEvent]; keyboardDrag: [event: KeyboardEvent] }>()
 </script>
 
 <template>
@@ -20,6 +20,7 @@ defineEmits<{ edit: []; remove: []; pointerDragStart: [event: PointerEvent]; key
       </div>
     </template>
     <template #append><div class="stage-row__actions">
+      <v-btn v-if="editing" variant="outlined" size="small" :disabled="disabled" aria-label="Cancel editing stage" @click.stop="$emit('cancelEdit')"><v-icon start icon="mdi-close" />Cancel</v-btn>
       <v-btn variant="outlined" size="small" :disabled="disabled" aria-label="Edit stage" @click.stop="$emit('edit')"><v-icon start icon="mdi-pencil-outline" />Edit</v-btn>
       <v-btn icon="mdi-delete-outline" variant="text" size="small" :disabled="disabled" aria-label="Delete stage" @click.stop="$emit('remove')" />
     </div></template>

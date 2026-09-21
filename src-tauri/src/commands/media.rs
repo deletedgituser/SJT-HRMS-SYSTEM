@@ -10,9 +10,11 @@ use crate::{
     db::media_models::{MediaCandidate, MediaRecord},
     errors::{AppError, AppResult, ErrorCode},
     media::{import, validation},
+    presentation_assets,
 };
 
 fn require_user(state: &State<'_, AppState>) -> AppResult<()> {
+    if state.is_shutting_down() { return Err(AppError::new(ErrorCode::ApplicationClosing)); }
     if state.authenticated_user_id.lock().unwrap().is_some() {
         Ok(())
     } else {
@@ -196,6 +198,15 @@ pub fn get_media_asset_url(
     if !path.is_file() { return Err(AppError::new(ErrorCode::MediaNotFound)); }
     let _ = path;
     Ok(media_url(&media_id))
+}
+
+#[tauri::command]
+pub fn get_builtin_presentation_video_url(
+    state: State<'_, AppState>,
+    kind: String,
+) -> AppResult<String> {
+    require_user(&state)?;
+    presentation_assets::url(&kind).ok_or_else(|| AppError::new(ErrorCode::ValidationFailed))
 }
 
 #[tauri::command]

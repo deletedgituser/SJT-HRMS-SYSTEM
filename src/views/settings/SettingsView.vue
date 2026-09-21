@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { open } from '@tauri-apps/plugin-dialog'
 import { useSettingsStore } from '../../stores/settings'
+import { DEFAULT_DURATION_SECONDS } from '../../types/settings'
 import { sessionService } from '../../services/sessionService'
 import type { DisplayInfo } from '../../types/session'
 import PageHeader from '../../components/layout/PageHeader.vue'
@@ -14,7 +15,7 @@ const message = useTransientFeedback().message
 const error = useTransientFeedback().message
 const displays = ref<DisplayInfo[]>([])
 const audioOutput = ref({ available: false, deviceName: null as string | null })
-const form = reactive({ defaultResponseDuration: 60, defaultStartCue: 'PING', defaultEndCue: 'PING', autoContinue: true, preferredDisplayId: null as string | null, fullscreen: false, showCountdown: true, mediaRoot: '', developerMode: false })
+const form = reactive({ defaultResponseDuration: DEFAULT_DURATION_SECONDS, defaultStartCue: 'PING', defaultEndCue: 'PING', autoContinue: true, preferredDisplayId: null as string | null, fullscreen: false, showCountdown: true, mediaRoot: '', developerMode: false })
 const cueName = ref('')
 const cueError = useTransientFeedback().message
 const cueMessage = useTransientFeedback().message

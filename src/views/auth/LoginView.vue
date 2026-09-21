@@ -25,7 +25,7 @@ async function submit() {
 </script>
 <template>
   <v-card class="pa-8 my-auto">
-    <div class="text-overline text-primary">SJT PLATFORM</div>
+ <div class="text-overline text-primary">CAS</div>
     <h1 class="text-h4 mb-2">Welcome back</h1>
     <p class="text-body-2 text-medium-emphasis mb-6">
       Sign in to manage your assessment sessions.

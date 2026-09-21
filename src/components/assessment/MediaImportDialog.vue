@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { MediaCandidate } from '../../types/media'
+import { mediaDebug } from '../../utils/mediaDiagnostics'
 
 const props = defineProps<{ modelValue: boolean; candidates: MediaCandidate[]; loading?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; import: [paths: string[]] }>()
 const selected = ref<string[]>([])
-watch(() => props.modelValue, (open) => { if (open) selected.value = props.candidates.map((candidate) => candidate.sourcePath) })
+watch(() => props.modelValue, (open) => { mediaDebug(open ? 'media import dialog opened' : 'media import dialog closed'); if (open) selected.value = props.candidates.map((candidate) => candidate.sourcePath) })
 const allSelected = computed(() => selected.value.length === props.candidates.length && props.candidates.length > 0)
 function toggleAll() { selected.value = allSelected.value ? [] : props.candidates.map((candidate) => candidate.sourcePath) }
 </script>

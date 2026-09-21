@@ -1,4 +1,4 @@
-use std::{io::Cursor, path::Path, sync::{mpsc::{self, Sender}, Arc, Mutex}};
+use std::{io::Cursor, path::Path, sync::{atomic::{AtomicBool, Ordering}, mpsc::{self, Sender}, Arc, Mutex}, thread::JoinHandle};
 
 use cpal::traits::{DeviceTrait, HostTrait};
 use rodio::{Decoder, OutputStream, OutputStreamHandle, Sink};
@@ -9,22 +9,29 @@ use super::builtin_cues;
 
 enum CueCommand {
     Play { cue: String, sequence: u64 },
+    Shutdown,
 }
 
 /// Thread-safe handle used by SessionEngine. The platform audio stream never
 /// crosses this boundary; it is owned entirely by the dedicated audio thread.
 pub struct CueAudioPlayer {
-    sender: Sender<CueCommand>,
+    sender: Mutex<Option<Sender<CueCommand>>>,
+    worker: Mutex<Option<JoinHandle<()>>>,
+    shutdown_requested: Arc<AtomicBool>,
 }
 
 impl CueAudioPlayer {
     pub fn new(connection: Arc<Mutex<rusqlite::Connection>>, media_root: std::path::PathBuf) -> Arc<Self> {
         let (sender, receiver) = mpsc::channel::<CueCommand>();
-        std::thread::spawn(move || {
+        let shutdown_requested = Arc::new(AtomicBool::new(false));
+        let worker_shutdown = shutdown_requested.clone();
+        let worker = std::thread::spawn(move || {
             let mut output: Option<(OutputStream, OutputStreamHandle)> = None;
             let mut output_name: Option<String> = None;
             let mut active_sink: Option<Sink> = None;
-            while let Ok(CueCommand::Play { cue, sequence }) = receiver.recv() {
+            while let Ok(command) = receiver.recv() {
+                if worker_shutdown.load(Ordering::Acquire) { break; }
+                let CueCommand::Play { cue, sequence } = command else { break };
                 if let Some(sink) = active_sink.take() { sink.stop(); }
 
                 let current_device = cpal::default_host().default_output_device().and_then(|device| {
@@ -61,12 +68,32 @@ impl CueAudioPlayer {
                     Err(category) => debug_failure(&cue, sequence, category),
                 }
             }
+            if let Some(sink) = active_sink.take() { sink.stop(); }
+            drop(output);
         });
-        Arc::new(Self { sender })
+        Arc::new(Self { sender: Mutex::new(Some(sender)), worker: Mutex::new(Some(worker)), shutdown_requested })
     }
 
     pub fn play_async(&self, cue: &str, sequence: u64) {
-        let _ = self.sender.send(CueCommand::Play { cue: cue.to_owned(), sequence });
+        if self.shutdown_requested.load(Ordering::Acquire) { return; }
+        if let Ok(sender) = self.sender.lock() {
+            if let Some(sender) = sender.as_ref() {
+                let _ = sender.send(CueCommand::Play { cue: cue.to_owned(), sequence });
+            }
+        }
+    }
+
+    pub fn shutdown(&self) {
+        self.shutdown_requested.store(true, Ordering::Release);
+        let sender = self.sender.lock().ok().and_then(|mut value| value.take());
+        if let Some(sender) = sender {
+            let _ = sender.send(CueCommand::Shutdown);
+        }
+        if let Ok(mut worker) = self.worker.lock() {
+            if let Some(worker) = worker.take() {
+                let _ = worker.join();
+            }
+        }
     }
 }
 

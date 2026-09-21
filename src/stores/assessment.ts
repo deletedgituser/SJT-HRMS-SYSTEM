@@ -43,7 +43,7 @@ export const useAssessmentStore = defineStore('assessment', () => {
   async function archive(id: string) { loading.value = true; error.value = null; try { await assessmentService.archive(id); const value = assessments.value.find((item) => item.id === id); if (value) value.status = 'ARCHIVED' } catch (cause) { error.value = cause as Error; throw cause } finally { loading.value = false } }
   async function remove(id: string) { loading.value = true; error.value = null; try { await assessmentService.remove(id); assessments.value = assessments.value.filter((value) => value.id !== id); if (selected.value?.id === id) { selected.value = null; stages.value = [] } } catch (cause) { error.value = cause as Error; throw cause } finally { loading.value = false } }
 
-  async function addStage(id: string, request: StageRequest) { const stage = await assessmentService.createStage(id, request); stages.value = [...stages.value, stage].sort((a, b) => a.position - b.position); return stage }
+  async function addStage(id: string, request: StageRequest) { const stage = await assessmentService.createStage(id, request); stages.value = await assessmentService.stages(id); return stage }
   async function createVideoStages(id: string, mediaIds: string[]) { stages.value = await assessmentService.createVideoStages(id, mediaIds); return stages.value }
   async function updateStage(id: string, request: StageRequest) { const stage = await assessmentService.updateStage(id, request); const index = stages.value.findIndex((value) => value.id === id); if (index >= 0) stages.value[index] = stage; stages.value.sort((a, b) => a.position - b.position); return stage }
   async function removeStage(id: string) {

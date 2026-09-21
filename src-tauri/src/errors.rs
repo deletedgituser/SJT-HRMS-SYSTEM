@@ -8,6 +8,7 @@ pub enum ErrorCode {
     AuthenticationFailed,
     Unauthenticated,
     ValidationFailed,
+    ActiveSessionExists,
     UsernameTaken,
     CurrentPasswordInvalid,
     PasswordReuse,
@@ -37,6 +38,7 @@ pub enum ErrorCode {
     CueAudioNotFound,
     CueAudioDecodeFailed,
     CandidateDisplayNotReady,
+    ApplicationClosing,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -63,6 +65,7 @@ impl AppError {
             ErrorCode::SetupAlreadyComplete => "Initial account setup is already complete.".into(),
             ErrorCode::PasswordReuse => "Choose a password different from your current password.".into(),
             ErrorCode::ValidationFailed => "Please review the entered information.".into(),
+            ErrorCode::ActiveSessionExists => "Another session is still active. End or discard it before starting a new session.".into(),
             ErrorCode::DatabaseError | ErrorCode::InitializationError => "Unable to initialize local application data.".into(),
             ErrorCode::MediaNotFound => "The selected media is no longer available.".into(),
             ErrorCode::MediaUnsupported => "This media format is not supported.".into(),
@@ -88,6 +91,7 @@ impl AppError {
             ErrorCode::CueAudioNotFound => "The configured cue file is unavailable. The presentation will continue.".into(),
             ErrorCode::CueAudioDecodeFailed => "The configured cue file could not be played. The presentation will continue.".into(),
             ErrorCode::CandidateDisplayNotReady => "The candidate display is still preparing. Please wait a moment.".into(),
+            ErrorCode::ApplicationClosing => "The application is closing.".into(),
         };
         Self { code, message }
     }

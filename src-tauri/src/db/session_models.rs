@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct SessionSnapshot {
     pub session_id: Option<String>, pub assessment_id: Option<String>, pub status: String,
+    pub state_revision: u64,
     pub current_stage_index: i64, pub current_stage_id: Option<String>, pub stage_type: Option<String>,
     pub media_position_seconds: f64, pub media_duration_seconds: Option<f64>,
     pub response_remaining_seconds: Option<f64>, pub paused: bool, pub started_at: Option<String>,

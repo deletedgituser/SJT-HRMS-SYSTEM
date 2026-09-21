@@ -15,6 +15,7 @@ use crate::{
 const MAX_AUDIO_BYTES: u64 = 50 * 1024 * 1024;
 
 fn require_user(state: &State<'_, AppState>) -> AppResult<()> {
+    if state.is_shutting_down() { return Err(AppError::new(ErrorCode::ApplicationClosing)); }
     if state.authenticated_user_id.lock().unwrap().is_some() { Ok(()) } else { Err(AppError::new(ErrorCode::Unauthenticated)) }
 }
 

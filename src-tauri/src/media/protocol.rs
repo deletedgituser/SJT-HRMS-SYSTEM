@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::media::validation;
 use crate::app_state::AppState;
+use crate::presentation_assets;
 
 const MAX_CHUNK_SIZE: u64 = 1024 * 1024;
 
@@ -62,9 +63,47 @@ fn cue_id_from_request(request: &Request<Vec<u8>>) -> Option<Uuid> {
     Some(id)
 }
 
+fn serve_embedded(request: &Request<Vec<u8>>, bytes: &'static [u8], mime: &'static str) -> Response<Vec<u8>> {
+    let length = bytes.len() as u64;
+    if length == 0 { return error(StatusCode::UNSUPPORTED_MEDIA_TYPE); }
+    let requested_range = request.headers().get(header::RANGE).and_then(|value| value.to_str().ok());
+    let (start, end, partial) = match requested_range {
+        Some(value) => match parse_range(value, length) {
+            Some((start, end)) => (start, end, true),
+            None => return Response::builder()
+                .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                .header(header::CONTENT_RANGE, format!("bytes */{length}"))
+                .header("Access-Control-Allow-Origin", "*")
+                .body(Vec::new())
+                .unwrap_or_else(|_| Response::new(Vec::new())),
+        },
+        None => (0, (length - 1).min(MAX_CHUNK_SIZE - 1), length > MAX_CHUNK_SIZE),
+    };
+    let body = if request.method() == tauri::http::Method::HEAD {
+        Vec::new()
+    } else {
+        bytes[start as usize..=end as usize].to_vec()
+    };
+    let count = end - start + 1;
+    let status = if partial { StatusCode::PARTIAL_CONTENT } else { StatusCode::OK };
+    let mut builder = Response::builder()
+        .status(status)
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::CONTENT_LENGTH, count)
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header("Access-Control-Allow-Origin", "*");
+    if partial { builder = builder.header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{length}")); }
+    builder.body(body).unwrap_or_else(|_| Response::new(Vec::new()))
+}
+
 pub fn handle(request: Request<Vec<u8>>, state: &AppState) -> Response<Vec<u8>> {
     if request.method() != tauri::http::Method::GET && request.method() != tauri::http::Method::HEAD {
         return error(StatusCode::METHOD_NOT_ALLOWED);
+    }
+
+    let path = request.uri().path().trim_start_matches('/');
+    if let Some(asset) = presentation_assets::from_path(path) {
+        return serve_embedded(&request, asset.bytes, asset.mime);
     }
 
     let cue_id = cue_id_from_request(&request);

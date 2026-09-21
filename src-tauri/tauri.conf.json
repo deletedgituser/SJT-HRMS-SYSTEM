@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "SJT Platform",
+  "productName": "Competency Assessment Simulator",
   "version": "0.1.0",
   "identifier": "com.sjt.hrms",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "SJT Platform",
+        "title": "CAS — Competency Assessment Simulator",
         "width": 1280,
         "height": 800,
         "minWidth": 1024,
@@ -22,7 +22,7 @@
       },
       {
         "label": "candidate",
-        "title": "SJT Candidate Display",
+        "title": "CAS Candidate Display",
         "width": 1280,
         "height": 720,
         "minWidth": 640,

@@ -4,7 +4,7 @@ import type { Stage } from '../../types/assessment'
 import StageRow from './StageRow.vue'
 
 const props = defineProps<{ stages: Stage[]; busy?: boolean; editingId?: string | null; mediaUrls?: Record<string, string>; mediaNames?: Record<string, string> }>()
-const emit = defineEmits<{ edit: [stage: Stage]; remove: [stage: Stage]; reorder: [ids: string[]] }>()
+const emit = defineEmits<{ edit: [stage: Stage]; cancelEdit: [stage: Stage]; remove: [stage: Stage]; reorder: [ids: string[]]; insert: [position: number] }>()
 const dragId = ref<string | null>(null)
 const dropIndex = ref<number | null>(null)
 let pointerId: number | null = null
@@ -88,8 +88,12 @@ onUnmounted(() => { window.removeEventListener('keydown', onKeydown); window.rem
 <template>
   <v-list v-if="stages.length" lines="two" class="stage-flow-list" :aria-busy="busy">
     <div v-for="(stage, index) in stages" :key="stage.id" class="stage-flow-item" :class="[`stage-flow-item--${stage.stageType.toLowerCase()}`, { 'stage-flow-item--dragging': dragId === stage.id, 'stage-flow-item--drop-before': dropIndex === index, 'stage-flow-item--editing': editingId === stage.id }]">
-      <StageRow :stage="stage" :media-url="stage.mediaId ? mediaUrls?.[stage.mediaId] : undefined" :media-filename="stage.mediaId ? mediaNames?.[stage.mediaId] : undefined" :dragging="dragId === stage.id" :expanded="editingId === stage.id" :editing="editingId === stage.id" :disabled="busy" @pointer-drag-start="startPointer($event, stage)" @keyboard-drag="keyboardDrag($event, stage)" @edit="emit('edit', stage)" @remove="emit('remove', stage)" />
+      <StageRow :stage="stage" :media-url="stage.mediaId ? mediaUrls?.[stage.mediaId] : undefined" :media-filename="stage.mediaId ? mediaNames?.[stage.mediaId] : undefined" :dragging="dragId === stage.id" :expanded="editingId === stage.id" :editing="editingId === stage.id" :disabled="busy" @pointer-drag-start="startPointer($event, stage)" @keyboard-drag="keyboardDrag($event, stage)" @edit="emit('edit', stage)" @cancel-edit="emit('cancelEdit', stage)" @remove="emit('remove', stage)" />
       <slot name="editor" :stage="stage" />
+      <button v-if="index < stages.length - 1 && !busy" class="stage-insert-control" type="button" :aria-label="`Add stage between stage ${index + 1} and stage ${index + 2}`" @click="emit('insert', index + 1)">
+        <v-icon icon="mdi-plus-circle-outline" />
+        <span>Add stage here</span>
+      </button>
     </div>
     <div class="stage-drop-zone stage-drop-zone--last" :class="{ 'stage-flow-item--drop-before': dropIndex === stages.length }" aria-hidden="true" />
   </v-list>
